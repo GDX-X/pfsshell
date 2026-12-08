@@ -57,57 +57,33 @@ static int check_requirements(context_t *ctx, enum requirements req)
 }
 
 #ifdef NEED_GETLINE
-size_t getline(char **lineptr, size_t *n, FILE *stream)
+static ssize_t getline(char **lineptr, size_t *capacity, FILE *stream)
 {
-    char *bufptr = NULL;
-    char *p;
-    size_t size;
+    size_t length = 0;
     int c;
 
-    if (lineptr == NULL) {
-        return -1;
-    }
-    if (stream == NULL) {
-        return -1;
-    }
-    if (n == NULL) {
-        return -1;
-    }
-    bufptr = *lineptr;
-    size = *n;
-
-    c = fgetc(stream);
-    if (c == EOF) {
-        return -1;
-    }
-    if (bufptr == NULL) {
-        bufptr = malloc(128);
-        if (bufptr == NULL) {
-            return -1;
-        }
-        size = 128;
-    }
-    p = bufptr;
-    while (c != EOF) {
-        if ((p - bufptr) > (size - 1)) {
-            size = size + 128;
-            bufptr = realloc(bufptr, size);
-            if (bufptr == NULL) {
+    while ((c = fgetc(stream)) != EOF) {
+        if (length + 1 >= *capacity) {
+            if (*capacity > SIZE_MAX / 2) {
+                errno = ENOMEM;
                 return -1;
             }
+            size_t next_capacity = *capacity ? *capacity * 2 : 128;
+            char *buffer = realloc(*lineptr, next_capacity);
+            if (!buffer)
+                return -1;
+            *lineptr = buffer;
+            *capacity = next_capacity;
         }
-        *p++ = c;
-        if (c == '\n') {
+        (*lineptr)[length++] = (char)c;
+        if (c == '\n')
             break;
-        }
-        c = fgetc(stream);
     }
 
-    *p++ = '\0';
-    *lineptr = bufptr;
-    *n = size;
-
-    return p - bufptr - 1;
+    if (length == 0)
+        return -1;
+    (*lineptr)[length] = '\0';
+    return (ssize_t)length;
 }
 #endif
 
@@ -122,13 +98,12 @@ static int shell_loop(FILE *in, FILE *out, FILE *err,
 
     while (true) {
         fputs(prompt, err);
-        int result = getline(&line, &len, stdin);
-        if (result < 0 || !strncmp(line, "exit", 4) || !strncmp(line, "quit", 4) || !strncmp(line, "bye", 3)) {
+        if (getline(&line, &len, in) < 0 || !strncmp(line, "exit", 4)
+            || !strncmp(line, "quit", 4) || !strncmp(line, "bye", 3))
             break;
-        }
         char *tokens[256];
         size_t count;
-        result = parse_line(line, &tokens, &count);
+        int result = parse_line(line, &tokens, sizeof(tokens) / sizeof(tokens[0]), &count);
         if (result >= 0) {
             errno = 0; /* reset */
             result = (*process)(data, count, tokens);
@@ -151,6 +126,7 @@ static int shell_loop(FILE *in, FILE *out, FILE *err,
                 sprintf(prompt, "# ");
         }
     }
+    free(line);
     return (0);
 }
 
@@ -773,17 +749,18 @@ static int do_rm(context_t *ctx, int argc, char *argv[])
 
 static int do_rename(context_t *ctx, int argc, char *argv[])
 {
-    char tmp[256];
+    char tmp[1024 + sizeof("pfs0:")];
+    int length;
+
     if (!ctx->mount)
-        strcpy(tmp, "hdd0:");
-    else {
-        strcpy(tmp, "pfs0:");
-        strcat(tmp, ctx->path);
-        if (tmp[strlen(tmp) - 1] != '/')
-            strcat(tmp, "/");
+        length = snprintf(tmp, sizeof(tmp), "hdd0:%s", argv[1]);
+    else
+        length = snprintf(tmp, sizeof(tmp), "pfs0:%s%s%s", ctx->path,
+                          strcmp(ctx->path, "/") == 0 ? "" : "/", argv[1]);
+    if (length < 0 || (size_t)length >= sizeof(tmp)) {
+        fprintf(stderr, "(!) %s.\n", strerror(ENAMETOOLONG));
+        return -ENAMETOOLONG;
     }
-    strcat(tmp, argv[1]);
-    tmp[sizeof(tmp) - 1] = '\0'; // Ensure null-termination
     int result = iomanX_rename(tmp, argv[2]);
     if (result < 0)
         fprintf(stderr, "(!) %s: %s.\n", tmp, strerror(-result));

@@ -47,3 +47,23 @@ with tempfile.TemporaryDirectory(prefix="pfsshell-rename-") as directory:
     run(["mount __.POPS1", "get game.bin", "umount"])
     assert hashlib.sha256(payload.read_bytes()).digest() == expected
     print("PASS: rename, persistence, SHA256, duplicate/missing/invalid names, 32-byte names")
+
+    stem = "Looney Tunes Racing (Europe) (En,Fr,De,Es,It)"
+    old_name = f"{stem}123456789.cue"
+    new_name = f"{stem}1234567890.cue"
+    # Check commands at the initial buffer boundary, then with both names
+    # long enough to cross it and with a source path longer than 256 bytes.
+    for line_size in (127, 128, 129):
+        prefix = 'rename game.bin "'
+        boundary_name = "x" * (line_size - len(prefix) - len('"\n'))
+        run(["mount __.POPS1", f'{prefix}{boundary_name}"',
+             f'rename "{boundary_name}" game.bin', "umount"])
+    long_name = "x" * 250 + ".cue"
+    output = run(["mount __.POPS1", f'rename game.bin "{old_name}"',
+                  f'rename "{old_name}" "{new_name}"', f'rename "{new_name}" "{long_name}"',
+                  f'rename "{long_name}" "{new_name}"', "ls -l", "umount"])
+    assert new_name in output and old_name not in output and long_name not in output, output
+    payload.unlink()
+    run(["mount __.POPS1", f'get "{new_name}"', "umount"])
+    assert hashlib.sha256((root / new_name).read_bytes()).digest() == expected
+    print("PASS: long file renames in one command, with matching SHA-256")

@@ -4,4 +4,5 @@
 
 int parse_line(char *line, /* modified */
                char *(*tokens)[],
+               size_t capacity,
                size_t *count);

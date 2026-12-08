@@ -3,6 +3,7 @@
 
 int parse_line(char *line, /* modified */
                char *(*tokens)[],
+               size_t capacity,
                size_t *count)
 {
     enum {
@@ -50,6 +51,8 @@ int parse_line(char *line, /* modified */
                     case '\0':
                         /* end of plain token */
                         *line = '\0';
+                        if (*count == capacity)
+                            return -1;
                         (*tokens)[(*count)++] = start;
                         state = s_token_pending;
                         break;
@@ -66,6 +69,8 @@ int parse_line(char *line, /* modified */
                     case '\"':
                         /* end of quoted token */
                         *line = '\0';
+                        if (*count == capacity)
+                            return -1;
                         (*tokens)[(*count)++] = start;
                         state = s_token_pending;
                         break;
@@ -79,6 +84,8 @@ int parse_line(char *line, /* modified */
                     case '\'':
                         /* end of quoted token */
                         *line = '\0';
+                        if (*count == capacity)
+                            return -1;
                         (*tokens)[(*count)++] = start;
                         state = s_token_pending;
                         break;
