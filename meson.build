@@ -1,4 +1,4 @@
-project('pfsshell', 'c', default_options: ['optimization=0', 'debug=true', 'warning_level=0'], version: 'v1.1.1')
+project('pfsshell', 'c', 'cpp', default_options: ['cpp_std=c++17', 'optimization=0', 'debug=true', 'warning_level=0'], version: 'v1.1.1')
 
 add_global_arguments(['-Wno-unused-value', '-Wno-format', '-Wno-format-security', '-Wno-unused-function', '-Wno-unused-variable'], language : 'c')
 
@@ -26,6 +26,7 @@ pfsshell_src = [
 	'src/host_adapter.c',
 	'src/util.c',
 	'src/shell.c',
+	'src/gameid.cpp',
 ]
 pfsshell_cflags = []
 if host_system == 'windows' and cc.get_id() != 'msvc' and cc.get_id() != 'clang-cl'

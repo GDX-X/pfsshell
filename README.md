@@ -56,6 +56,14 @@ To transfer a file from the current directory of the process to the current dire
 
     +OPL:/# put example.txt
 
+To read a PlayStation Game ID from a BIN, CUE or POPS VCD in the current PFS directory:
+
+    +OPL:/# gameid "My Game.cue"
+    SLES_031.27
+
+The command reads the disc metadata directly on PFS. For a CUE, place its
+referenced BIN files in the same directory.
+
 Once you are finished looking around in the partition, type in the following:
 
     +OPL:/# umount
@@ -126,7 +134,15 @@ pfsfuse --partition=+OPL /path/to/device mountpoint/
 df -h mountpoint/ # will show information about free space
 ```
 
-`mountpoint` is accessible like a normal folder. Once you are finished looking around in the partition, type in the following:
+`mountpoint` is accessible like a normal folder. To read a PlayStation Game ID from a BIN, CUE or POPS VCD in the current PFS directory:
+
+    +OPL:/# gameid "My Game.cue"
+    SLES_031.27
+
+The command reads the disc metadata directly on PFS. For a CUE, place its
+referenced BIN files in the same directory.
+
+Once you are finished looking around in the partition, type in the following:
 
     umount mountpoint
 

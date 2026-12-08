@@ -264,14 +264,14 @@ int iomanX_chstat(const char *name, iox_stat_t *stat, unsigned int statmask);
 int iomanX_format(const char *dev, const char *blockdev, void *arg, int arglen);
 
 /* The newer calls - these are NOT supported by the older IOMAN.  */
-int iomanX_rename(const char *old, const char *new);
+int iomanX_rename(const char *old, const char *new_path);
 int iomanX_chdir(const char *name);
 int iomanX_sync(const char *dev, int flag);
 int iomanX_mount(const char *fsname, const char *devname, int flag, void *arg, int arglen);
 int iomanX_umount(const char *fsname);
 int64_t iomanX_lseek64(int fd, int64_t offset, int whence);
 int iomanX_devctl(const char *name, int cmd, void *arg, unsigned int arglen, void *buf, unsigned int buflen);
-int iomanX_symlink(const char *old, const char *new);
+int iomanX_symlink(const char *old, const char *new_path);
 int iomanX_readlink(const char *path, char *buf, unsigned int buflen);
 int iomanX_ioctl2(int fd, int cmd, void *arg, unsigned int arglen, void *buf, unsigned int buflen);
 
