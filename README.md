@@ -64,6 +64,21 @@ To read a PlayStation Game ID from a BIN, CUE or POPS VCD in the current PFS dir
 The command reads the disc metadata directly on PFS. For a CUE, place its
 referenced BIN files in the same directory.
 
+To read ISO 9660 metadata directly from a mounted PFS partition, use
+`discinfo` with a BIN, CUE or POPS VCD in the current directory:
+
+    +OPL:/# discinfo "My Game.cue"
+
+The command follows the CUE data track and its INDEX 01 offset, or skips
+the 1 MiB POPS header for a VCD. It does not extract the image to the host.
+The response is one line, `PFS_DISCINFO_V1 <pvd_hex> <cnf_hex>`. The first
+field contains the 2048-byte primary volume descriptor. The second contains
+up to 8192 bytes of SYSTEM.CNF in hexadecimal, or `-` if unavailable.
+On failure, the prefix is followed by a single error code.
+
+Run `python test/discinfo_image.py path/to/pfsshell.exe` to test both
+`discinfo` and `gameid` on a disposable disk image.
+
 Once you are finished looking around in the partition, type in the following:
 
     +OPL:/# umount

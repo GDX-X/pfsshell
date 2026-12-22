@@ -208,12 +208,13 @@ static bool read_multi_sector(IsoSource& src, const Iso9660& iso,
 }
 
 // Essaie plusieurs formats de secteurs pour detecter l'ISO 9660.
-static bool detect_iso_format(IsoSource& src, Iso9660& info) {
+static bool detect_iso_format(IsoSource& src, Iso9660& info, char* descriptor = nullptr) {
     struct Format { uint32_t sector; uint32_t offset; };
     static constexpr Format formats[] = {
         {2048, 0},   // ISO / DVD
         {2352, 24},  // Mode 2 Form 1 (PS1/PS2 CD)
         {2352, 16},  // Mode 1
+        {2336, 8},   // Mode 2 without sync and header
     };
     char buf[2048];
     for (auto& fmt : formats) {
@@ -222,6 +223,7 @@ static bool detect_iso_format(IsoSource& src, Iso9660& info) {
         if (!read_user_data(src, info, 16, buf, 2048)) continue;
         if (static_cast<uint8_t>(buf[0]) != 1) continue;
         if (std::memcmp(buf + 1, "CD001", 5) != 0) continue;
+        if (descriptor) std::memcpy(descriptor, buf, sizeof buf);
         // PVD : root directory record a l'offset 156
         const uint8_t* rdr = reinterpret_cast<const uint8_t*>(buf + 156);
         std::memcpy(&info.root_lba,  rdr + 2,  4);
@@ -506,6 +508,7 @@ CueTrack parse_cue(std::string text) {
                 continue;
             }
             if (mode == "MODE1/2048") sector_size = 2048;
+            else if (mode == "MODE2/2336") sector_size = 2336;
             else if (mode == "MODE1/2352" || mode == "MODE2/2352") sector_size = 2352;
             else return {};
             if (filename.empty() || (audio_in_file && sector_size != 2352)) return {};
@@ -552,16 +555,47 @@ std::string identify(IsoSource& source) {
     return normalize_id(lookup_ps1_exception(source, iso));
 }
 
-}  // namespace
+// A single ASCII record keeps arbitrary ISO text out of the shell protocol.
+std::string hex_bytes(const char* data, size_t count) {
+    constexpr char digits[] = "0123456789abcdef";
+    std::string result;
+    result.reserve(count * 2);
+    for (size_t i = 0; i < count; ++i) {
+        const auto byte = static_cast<unsigned char>(data[i]);
+        result += digits[byte >> 4];
+        result += digits[byte & 15];
+    }
+    return result;
+}
 
-extern "C" void pfs_gameid(const char* directory, const char* argument) {
+void disc_info(IsoSource& image) {
+    Iso9660 iso{};
+    char descriptor[2048];
+    if (!detect_iso_format(image, iso, descriptor)) {
+        std::puts("PFS_DISCINFO_V1 INVALID_ISO");
+        return;
+    }
+    iso.root_size = std::min<uint32_t>(iso.root_size, 128 * 2048);
+    uint32_t lba = 0, size = 0;
+    std::string config;
+    if (find_system_cnf(image, iso, lba, size) && size) {
+        config.resize(std::min<uint32_t>(size, 8192));
+        if (!read_multi_sector(image, iso, lba, config.data(), config.size()))
+            config.clear();
+    }
+    std::printf("PFS_DISCINFO_V1 %s %s\n", hex_bytes(descriptor, sizeof descriptor).c_str(),
+                config.empty() ? "-" : hex_bytes(config.data(), config.size()).c_str());
+}
+
+void read_disc(const char* directory, const char* argument, bool info) {
+    const char* tag = info ? "PFS_DISCINFO_V1" : "PFS_GAMEID_V1";
     try {
         std::string filename(argument);
         const auto extension_start = filename.rfind('.');
         const auto extension = extension_start == std::string::npos
             ? std::string{} : to_upper(filename.substr(extension_start));
         if (!safe_filename(filename) || (extension != ".CUE" && extension != ".BIN" && extension != ".VCD")) {
-            std::puts("PFS_GAMEID_V1 INVALID_INPUT");
+            std::printf("%s INVALID_INPUT\n", tag);
             return;
         }
 
@@ -573,21 +607,32 @@ extern "C" void pfs_gameid(const char* directory, const char* argument) {
         if (extension == ".CUE") {
             track = parse_cue(read_cue(parent + filename));
             if (track.filename.empty()) {
-                std::puts("PFS_GAMEID_V1 CUE_ERROR");
+                std::printf("%s CUE_ERROR\n", tag);
                 return;
             }
         }
 
         PfsImage image(parent + track.filename);
         if (image.fd < 0) {
-            std::puts("PFS_GAMEID_V1 OPEN_ERROR");
+            std::printf("%s OPEN_ERROR\n", tag);
             return;
         }
         image.base = track.offset;
+        if (info) return disc_info(image);
         const auto id = identify(image);
         if (id.empty()) std::puts("PFS_GAMEID_V1 NO_ID");
         else std::puts(id.c_str());
     } catch (...) {
-        std::puts("PFS_GAMEID_V1 ERROR");
+        std::printf("%s ERROR\n", tag);
     }
+}
+
+}  // namespace
+
+extern "C" void pfs_gameid(const char* directory, const char* argument) {
+    read_disc(directory, argument, false);
+}
+
+extern "C" void pfs_discinfo(const char* directory, const char* argument) {
+    read_disc(directory, argument, true);
 }

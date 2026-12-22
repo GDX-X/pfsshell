@@ -568,6 +568,14 @@ static int do_rmdir(context_t *ctx, int argc, char *argv[])
 }
 
 extern void pfs_gameid(const char *directory, const char *argument);
+extern void pfs_discinfo(const char *directory, const char *argument);
+
+static int do_discinfo(context_t *ctx, int argc, char *argv[])
+{
+    (void)argc;
+    pfs_discinfo(ctx->path, argv[1]);
+    return 0;
+}
 
 static int do_gameid(context_t *ctx, int argc, char *argv[])
 {
@@ -805,6 +813,7 @@ static int do_help(context_t *ctx, int argc, char *argv[])
         "rmpart <part_name> - remove partition (destructive).\n"
         "df - no mount: display free space on the whole HDD; mount: display free space on partition.\n"
         "gameid NAME - reads a PlayStation Game ID from a PFS BIN, CUE or POPS VCD.\n"
+        "discinfo NAME - reads ISO9660 metadata from a mounted BIN, CUE or POPS VCD.\n"
         "df64 - mounted partition: exact total and available bytes (PFS_SPACE_V1).\n"
         "exit/quit/bye - exits the program. (Do this before you unplug your HDD)\n",
         stderr);
@@ -840,6 +849,7 @@ static int exec(void *data, int argc, char *argv[])
         {"pwd", 0, need_device + need_mount, &do_pwd},
         {"cd", 1, need_device + need_mount, &do_cd},
         {"gameid", 1, need_device + need_mount, &do_gameid},
+        {"discinfo", 1, need_device + need_mount, &do_discinfo},
         {"get", 1, need_device + need_mount, &do_get},
         {"put", 1, need_device + need_mount, &do_put},
         {"rm", 1, need_device + need_mount, &do_rm},
